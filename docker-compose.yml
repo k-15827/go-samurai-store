@@ -1,4 +1,24 @@
 services:
+  db:
+  image: mysql:8.0
+  container_name: go-samurai-store-db
+  ports:
+    - "3306:3306"
+  environment:
+    MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    MYSQL_DATABASE: ${MYSQL_DATABASE}
+    MYSQL_USER: ${MYSQL_USER}
+    MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+  volumes:
+    - mysql_data:/var/lib/mysql
+  networkd:
+    - go-samurai-store-network
+  healthcheck:
+    test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
+    interval: 10s
+    timeout: 5
+    retries: 3
+
   # バックエンド（Go/Gin）サービス
   backend:
     # ここにバックエンド（Go/Gin）サービスの設定を追加する
@@ -12,6 +32,13 @@ services:
     # ./backend:/appと記述することで、自分のPC上のbackendフォルダと、コンテナ内の/appフォルダを同期
     volumes:
       - ./backend:/app
+    environment:
+      # .envファイルからDB接続情報を読み込む
+      DB_DSN: ${DB_DSN}
+    depends_on:
+      # dbサービスの「健康診断OK（healthy）」を待ってからbackendサービスを起動する
+      db:
+        condition: service_healthy
     networks:
       - go-samurai-store-network
 

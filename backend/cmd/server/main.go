@@ -1,17 +1,26 @@
 package main
 
 import (
+	"database/sql"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database/mysql"
+
+	// _ を付けたブランクインポートの場合、
+	// パッケージ内の関数は直接使わないが、初期化処理（init関数）だけは実行したい
+	_ "github.com/golang-migrate/migrate/v4/source/file"
 
 	"github.com/k-15827/go-samurai-store/backend/internal/handler"
 )
 
 func main() {
+	runMigration()
 	// Ginのデフォルトルーターを作成
 	// Ginの機能を使うための「ルーター（サーバーの司令塔）」
 	// アクセスログの出力など便利な機能があらかじめセットされた状態で作成
@@ -58,4 +67,52 @@ func main() {
 
 	log.Println("Ginサーバーをポート8080で起動します")
 	router.Run(":8080")
+}
+
+func runMigration() {
+	dsn := os.Getenv("DB_DSN")
+	if dsn == "" {
+		log.Fatal("エラー: 環境変数DB_DNSが設定されていません")
+	}
+
+	log.Println("マイグレーションを開始します...")
+
+	// Go標準の機能を使ってデータベースへの接続を確立し、通信できるか⓵
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		log.Fatalf("データベースへの接続準備に失敗しました: %v", err)
+	}
+
+	defer db.Close()
+
+	// Go標準の機能を使ってデータベースへの接続を確立し、通信できるか②
+	err = db.Ping()
+	if err != nil {
+		log.Fatal("データベースへの接続に失敗しました: %v", err)
+	}
+
+	// マイグレーション用のデータベースドライバーの作成
+	// DB情報をマイグレーションツールが利用できる形（ドライバー）に変換
+	driver, err := mysql.WithInstance(db, &mysql.Config{})
+	if err != nil {
+		log.Fatalf("マイグレーション用のデータベースドライバーの作成に失敗しました: %v", err)
+	}
+
+	// マイグレーションのソースの場所を指定
+	// Dockerfile.devのWORKDIRからの相対パス
+	sourceURL := "file://db/migrations"
+
+	// SQLファイルが置いてある場所とDB接続情報をセットして、マイグレーション実行の準備
+	m, err := migrate.NewWithDatabaseInstance(sourceURL, "mysql", driver)
+	if err != nil {
+		log.Fatalf("マイグレーションのセットアップに失敗しました: %v", err)
+	}
+
+	// m.Up()でマイグレーション実行
+	// でに最新の状態である場合に返されるmigrate.ErrNoChangeというエラーは、実質的なエラーではないため無視する
+	if err := m.Up(); err != migrate.ErrNoChange {
+		log.Fatal("マイグレーションに失敗しました: %v", err)
+	}
+
+	log.Println("マイグレーションに成功しました！")
 }
