@@ -1,0 +1,16 @@
+FROM golang:1.27-alpine
+
+# ホットリロードツールのairをインストール
+RUN go install github.com/air-verse/air@v1.63.1
+
+WORKDIR /app
+
+# モジュール定義ファイルを先にコピーする
+COPY go.mod go.sum ./
+
+RUN go mod download
+
+COPY . .
+
+# サーバー起動（go run ではなくairを使うことで、ファイル変更時に自動で再起動
+CMD ["air"]
