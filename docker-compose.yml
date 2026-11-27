@@ -1,23 +1,23 @@
 services:
   db:
-  image: mysql:8.0
-  container_name: go-samurai-store-db
-  ports:
-    - "3306:3306"
-  environment:
-    MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-    MYSQL_DATABASE: ${MYSQL_DATABASE}
-    MYSQL_USER: ${MYSQL_USER}
-    MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-  volumes:
-    - mysql_data:/var/lib/mysql
-  networkd:
-    - go-samurai-store-network
-  healthcheck:
-    test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
-    interval: 10s
-    timeout: 5
-    retries: 3
+    image: mysql:8.0
+    container_name: go-samurai-store-db
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - go-samurai-store-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   # バックエンド（Go/Gin）サービス
   backend:
@@ -73,3 +73,6 @@ services:
 networks:
   go-samurai-store-network:
     driver: bridge
+
+volumes:
+  mysql_data:

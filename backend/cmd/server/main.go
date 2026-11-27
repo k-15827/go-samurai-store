@@ -16,11 +16,16 @@ import (
 	// パッケージ内の関数は直接使わないが、初期化処理（init関数）だけは実行したい
 	_ "github.com/golang-migrate/migrate/v4/source/file"
 
+	"github.com/k-15827/go-samurai-store/backend/internal/database"
 	"github.com/k-15827/go-samurai-store/backend/internal/handler"
 )
 
 func main() {
 	runMigration()
+
+	// db接続初期化
+	database.InitDB()
+
 	// Ginのデフォルトルーターを作成
 	// Ginの機能を使うための「ルーター（サーバーの司令塔）」
 	// アクセスログの出力など便利な機能があらかじめセットされた状態で作成
@@ -88,11 +93,12 @@ func runMigration() {
 	// Go標準の機能を使ってデータベースへの接続を確立し、通信できるか②
 	err = db.Ping()
 	if err != nil {
-		log.Fatal("データベースへの接続に失敗しました: %v", err)
+		log.Fatalf("データベースへの接続に失敗しました: %v", err)
 	}
 
 	// マイグレーション用のデータベースドライバーの作成
 	// DB情報をマイグレーションツールが利用できる形（ドライバー）に変換
+	// データベースドライバー：Goの命令をMySQLが理解できる通信形式に翻訳する
 	driver, err := mysql.WithInstance(db, &mysql.Config{})
 	if err != nil {
 		log.Fatalf("マイグレーション用のデータベースドライバーの作成に失敗しました: %v", err)
@@ -111,7 +117,7 @@ func runMigration() {
 	// m.Up()でマイグレーション実行
 	// でに最新の状態である場合に返されるmigrate.ErrNoChangeというエラーは、実質的なエラーではないため無視する
 	if err := m.Up(); err != migrate.ErrNoChange {
-		log.Fatal("マイグレーションに失敗しました: %v", err)
+		log.Fatalf("マイグレーションに失敗しました: %v", err)
 	}
 
 	log.Println("マイグレーションに成功しました！")
