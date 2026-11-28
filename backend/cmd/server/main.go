@@ -21,6 +21,10 @@ import (
 )
 
 func main() {
+	if os.Getenv("JWT_SECRET") == "" {
+		log.Fatal("エラー: 環境変数JWT_SECRETが設定されていません")
+	}
+
 	runMigration()
 
 	// db接続初期化
@@ -73,6 +77,14 @@ func main() {
 		api.GET("/home", handler.GetHomePageProductsHandler)
 
 		api.POST("/users", handler.RegisterUserHandler)
+
+		// 共通のURLパス（プレフィックス）や共通のミドルウェア（認証・ログなどの前処理）を
+		// まとめて適用するためのルートのかたまり（RouterGroup）
+		auth := api.Group("/auth")
+		{
+			auth.POST("/login", handler.LoginHandler)
+			auth.POST("logout", handler.LogoutHandler)
+		}
 	}
 
 	log.Println("Ginサーバーをポート8080で起動します")
