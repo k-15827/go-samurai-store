@@ -2,6 +2,7 @@ package handler
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
@@ -50,6 +51,19 @@ func GetProductsHandler(c *gin.Context) {
 		perPage = 16
 	}
 
+	sort := c.DefaultQuery("sort", "new")
+
+	// 「priceAscなら価格が安い順」「newなら新着順」と決められた値（ホワイトリスト）のみを許可
+	var orderByClause string
+	switch sort {
+	case "priceAsc":
+		orderByClause = "ORDER BY price ASC"
+	case "new":
+		orderByClause = "ORDER BY created_at DESC"
+	default:
+		orderByClause = "ORDER BY created_at DESC"
+	}
+
 	// SQLを実行するために、db := database.GetDB() と書いて、
 	// すでに作られている *sql.DB を取り出しています。
 	db := database.GetDB()
@@ -74,15 +88,16 @@ func GetProductsHandler(c *gin.Context) {
 	// 開始件数を計算
 	offset := (page - 1) * perPage
 
-	query := `
+	query := fmt.Sprintf(`
 						SELECT
 							id,
 							name,
 							price,
 							image_url
 						FROM products
+						%s
 						LIMIT ? OFFSET ?
-					`
+					`, orderByClause)
 	rows, err := db.Query(query, perPage, offset)
 	if err != nil {
 		log.Printf("商品一覧の取得エラー: %v", err)
