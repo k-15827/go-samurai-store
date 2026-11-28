@@ -7,6 +7,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/k-15827/go-samurai-store/backend/internal/database"
@@ -14,13 +15,29 @@ import (
 
 // json:"..."というタグをつけて、Goプログラムでは大文字で扱いつつ、
 // JSONレスポンスでは小文字にするなどできる
-type Product struct {
+// 商品一覧用
+type ProductListItem struct {
 	ID       int     `json:"id"`
 	Name     string  `json:"name"`
 	Price    int     `json:"price"`
 	ImageURL *string `json:"image_url"` //NULL許容
 }
 
+// 商品詳細用
+type Product struct {
+	ID       int     `json:"id"`
+	Name     string  `json:"name"`
+	Description *string   `json:"description"` // NULL許容
+	Price       int       `json:"price"`
+	Stock       int       `json:"stock"`
+	ImageURL    *string   `json:"image_url"` // NULL許容
+	SalesCount  int       `json:"sales_count"`
+	IsFeatured  bool      `json:"is_featured"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// ページネーション情報用
 type Pagination struct {
 	CurrentPage int `json:"currentPage"`
 	PerPage     int `json:"perPage"`
@@ -28,8 +45,9 @@ type Pagination struct {
 	TotalPages  int `json:"totalPages"`
 }
 
+// 商品一覧ページ全体のレスポンス用
 type ProductsPageData struct {
-	Products   []Product  `json:"products"`
+	Products   []ProductListItem  `json:"products"`
 	Pagination Pagination `json:"pagination"`
 }
 
@@ -121,10 +139,10 @@ func GetProductsHandler(c *gin.Context) {
 
 	defer rows.Close()
 
-	products := []Product{}
+	products := []ProductListItem{}
 
 	for rows.Next() {
-		var p Product
+		var p ProductListItem
 
 		// image_urlカラムがNULLの場合に対応するため、sql.NullString型の変数imageUrlを用意する
 		var imageUrl sql.NullString
@@ -163,4 +181,63 @@ func GetProductsHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, response)
+}
+
+func GetProductByIDHandler(c *gin.Context) {
+	// パスパラメータ（.../products/:idのうち、:idの部分）から「商品ID」を取得する
+	// :の後ろは変数が入るという意味
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+
+	if err != nil {
+		log.Printf("不正な商品ID形式です: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "商品IDが不正です"})
+		return
+	}
+
+	db := database.GetDB()
+
+	query := `
+		SELECT
+			id, name,
+			description,
+			price,
+			stock,
+			image_url,
+			sales_count,
+			is_featured,
+			created_at,
+			updated_at
+		FROM products
+		WHERE id = ?
+	`
+
+	var p Product
+	var description sql.NullString
+	var imageUrl sql.NullString
+
+	err = db.QueryRow(query, id).Scan(
+		&p.ID, &p.Name, &description, &p.Price, &p.Stock, &imageUrl, &p.SalesCount, 
+		&p.IsFeatured, &p.CreatedAt, &p.UpdatedAt,
+	)
+
+	if err != nil {
+		if err == sql.ErrNoRows {
+			log.Printf("商品が見つかりません: ID=%d", id)
+			c.JSON(http.StatusNotFound, gin.H{"error": "商品が見つかりません"})
+		} else {
+			log.Printf("商品取得エラー（ID=%d): %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		}
+		return
+	}
+
+	if description.Valid {
+		p.Description = &description.String
+	}
+	if imageUrl.Valid {
+		p.ImageURL = &imageUrl.String
+	}
+
+	c.JSON(http.StatusOK, p)
 }
