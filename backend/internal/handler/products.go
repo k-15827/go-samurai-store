@@ -64,14 +64,26 @@ func GetProductsHandler(c *gin.Context) {
 		orderByClause = "ORDER BY created_at DESC"
 	}
 
+	keyword := c.DefaultQuery("keyword", "")
+
+	// 検索条件
+	var whereClause string
+	var whereParams []any
+	if keyword != "" {
+		whereClause = "WHERE (name LIKE ? OR description LIKE ?)"
+		likeKeyword := "%" + keyword + "%"
+		whereParams = append(whereParams, likeKeyword, likeKeyword)
+	}
+
 	// SQLを実行するために、db := database.GetDB() と書いて、
 	// すでに作られている *sql.DB を取り出しています。
 	db := database.GetDB()
 
 	var totalItems int
-	countQuery := "SELECT COUNT(*) FROM products"
+	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM products %s", whereClause)
 	// countQueryのSQLを実行し、totalItemsに結果を格納する
-	err = db.QueryRow(countQuery).Scan(&totalItems)
+	// whereParams...でスライスの内容を展開する
+	err = db.QueryRow(countQuery, whereParams...).Scan(&totalItems)
 	if err != nil {
 		log.Printf("商品総数の取得エラー: %v", err)
 		// エラーコード500
@@ -96,9 +108,11 @@ func GetProductsHandler(c *gin.Context) {
 							image_url
 						FROM products
 						%s
+						%s
 						LIMIT ? OFFSET ?
-					`, orderByClause)
-	rows, err := db.Query(query, perPage, offset)
+					`, whereClause, orderByClause)
+	queryParams := append(whereParams, perPage, offset)
+	rows, err := db.Query(query, queryParams...)
 	if err != nil {
 		log.Printf("商品一覧の取得エラー: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
