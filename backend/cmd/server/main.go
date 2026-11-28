@@ -70,6 +70,7 @@ func main() {
 		// product.goはhandlerパッケージだから、handler.GetProductsHandler()となる
 		api.GET("/products", handler.GetProductsHandler)
 		api.GET("/products/:id", handler.GetProductByIDHandler)
+		api.GET("/home", handler.GetHomePageProductsHandler)
 	}
 
 	log.Println("Ginサーバーをポート8080で起動します")
