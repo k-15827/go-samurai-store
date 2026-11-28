@@ -23,6 +23,14 @@ type UserRegisterRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
+// 会員情報レスポンス
+type UserMeResponse struct {
+	UserID  int    `json:"userId"`
+	Name    string `json:"name"`
+	Email   string `json:"email"`
+	IsAdmin bool   `json:"isAdmin"`
+}
+
 func RegisterUserHandler(c *gin.Context) {
 	var req UserRegisterRequest
 
@@ -84,4 +92,29 @@ func RegisterUserHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "会員登録が完了しました"})
+}
+
+func GetUserMeHandler(c *gin.Context) {
+	userClaims, exists := c.Get("user")
+	if !exists {
+		log.Println("GetUserMeHandler: コンテキストにユーザー情報が見つかりません")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+
+	claims, ok := userClaims.(*JWTCustomClaims)
+	if !ok {
+		log.Println("GetUserMeHandler: ユーザー情報の型アサーションに失敗しました")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+
+	responce := UserMeResponse{
+		UserID:  claims.UserID,
+		Name:    claims.Name,
+		Email:   claims.Email,
+		IsAdmin: claims.IsAdmin,
+	}
+
+	c.JSON(http.StatusOK, responce)
 }
