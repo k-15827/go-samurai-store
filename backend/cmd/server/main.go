@@ -67,6 +67,7 @@ func main() {
 			})
 		})
 
+		// product.goはhandlerパッケージだから、handler.GetProductsHandler()となる
 		api.GET("/products", handler.GetProductsHandler)
 	}
 
@@ -77,7 +78,7 @@ func main() {
 func runMigration() {
 	dsn := os.Getenv("DB_DSN")
 	if dsn == "" {
-		log.Fatal("エラー: 環境変数DB_DNSが設定されていません")
+		log.Fatal("エラー: 環境変数DB_DSNが設定されていません")
 	}
 
 	log.Println("マイグレーションを開始します...")
