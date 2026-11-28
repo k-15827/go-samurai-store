@@ -2,6 +2,7 @@ package handler
 
 import (
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -27,7 +28,7 @@ type userForAuth struct {
 }
 
 // JWTトークンに含めるクレーム（Payload）
-type jwtCustomClaims struct {
+type JWTCustomClaims struct {
 	UserID               int    `json:"userId"`
 	Name                 string `json:"name"`
 	Email                string `json:"email"`
@@ -39,7 +40,32 @@ type jwtCustomClaims struct {
 var jwtSecret = []byte(os.Getenv("JWT_SECRET"))
 
 // ブラウザのクッキーに保存する際のクッキー名
-const authTokenCookieName = "authToken"
+const AuthTokenCookieName = "authToken"
+
+func VerifyToken(tokenString string) (*JWTCustomClaims, error) {
+	// 関数ParseWithClaimsを使ってJWTトークンをパース・署名検証
+	// 結果のクレームをJWTCustomClaims構造体にマッピング
+	token, err := jwt.ParseWithClaims(tokenString, &JWTCustomClaims{}, func(token *jwt.Token) (any, error) {
+		// 署名方法がHS256であることを確認する
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, errors.New("予期しない署名方法です")
+		}
+
+		// ParseWithClaimsに署名検証のために秘密鍵を返す
+		return jwtSecret, nil
+	})
+
+	if err != nil {
+		log.Printf("トークン検証エラー: %v", err)
+		return nil, err
+	}
+
+	if claims, ok := token.Claims.(*JWTCustomClaims); ok && token.Valid {
+		return claims, nil
+	} else {
+		return nil, errors.New("無効なトークンです")
+	}
+}
 
 func LoginHandler(c *gin.Context) {
 	var req LoginRequest
@@ -81,7 +107,7 @@ func LoginHandler(c *gin.Context) {
 	}
 
 	expirationTime := time.Now().Add(1 * time.Hour)
-	claims := &jwtCustomClaims{
+	claims := &JWTCustomClaims{
 		UserID:  user.ID,
 		Name:    user.Name,
 		Email:   user.Email,
@@ -103,7 +129,7 @@ func LoginHandler(c *gin.Context) {
 	}
 
 	c.SetCookie(
-		authTokenCookieName, // クッキー名
+		AuthTokenCookieName, // クッキー名
 		tokenString,         // JWTトークンの文字列
 		3600,                // 有効期限（秒）
 		"/",                 // パス
@@ -119,7 +145,7 @@ func LoginHandler(c *gin.Context) {
 func LogoutHandler(c *gin.Context) {
 	// クッキーの有効期限を過去に設定することで削除する
 	c.SetCookie(
-		authTokenCookieName,
+		AuthTokenCookieName,
 		"", // クッキー名は空文字列
 		-1, // 有効期限を過去に設定
 		"/",
