@@ -103,7 +103,7 @@ func AdminUpdateProductsHandler(c *gin.Context) {
 
 	var currentImageUrl sql.NullString
 	checkQuery := `
-		SELECT image_url FROM products WHERE ID = ?
+		SELECT image_url FROM products WHERE id = ?
 	`
 	err = db.QueryRow(checkQuery, id).Scan(&currentImageUrl)
 	if err != nil {
@@ -225,4 +225,55 @@ func AdminUpdateProductsHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "商品を編集しました"})
+}
+
+func AdminDeleteProductHandler(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		log.Printf("不正な商品ID形式です: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "商品IDが不正です"})
+		return
+	}
+
+	db := database.GetDB()
+
+	var imageUrlToDelete sql.NullString
+	checkQuery := `
+		SELECT image_url FROM products WHERE id = ?
+	`
+
+	err = db.QueryRow(checkQuery, id).Scan(&imageUrlToDelete)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			log.Printf("削除対象の商品が見つかりません: ID=%d", id)
+			c.JSON(http.StatusNotFound, gin.H{"error": "商品が見つかりませんでした"})
+		} else {
+			log.Printf("既存商品チェックエラー(ID: %d): %v", id, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		}
+		return
+	}
+
+	deleteQuery := `
+		DELETE FROM products
+		WHERE id = ?
+	`
+
+	_, err = db.Exec(deleteQuery, id)
+	if err != nil {
+		log.Printf("商品削除エラー(ID: %d): %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+
+	if imageUrlToDelete.Valid && imageUrlToDelete.String != "" {
+		filePath := filepath.Join("uploads", imageUrlToDelete.String)
+		log.Printf("関連する画像ファイルを削除します %s", filePath)
+		if err = os.Remove(filePath); err != nil {
+			log.Printf("画像ファイルの削除エラー: %v", err)
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "商品を削除しました"})
 }
