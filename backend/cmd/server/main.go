@@ -104,6 +104,7 @@ func main() {
 			// 管理者権限が必要なルートを追加
 			admin.POST("/products", handler.AdminCreateProductHandler)
 			admin.PUT("/products/:id", handler.AdminUpdateProductsHandler)
+			admin.DELETE("/products/:id", handler.AdminDeleteProductHandler)
 		}
 	}
 
