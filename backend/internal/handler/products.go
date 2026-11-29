@@ -18,10 +18,12 @@ import (
 // JSONレスポンスでは小文字にするなどできる
 // 商品一覧用
 type ProductListItem struct {
-	ID       int     `json:"id"`
-	Name     string  `json:"name"`
-	Price    int     `json:"price"`
-	ImageURL *string `json:"image_url"` //NULL許容
+	ID        int       `json:"id"`
+	Name      string    `json:"name"`
+	Price     int       `json:"price"`
+	Stock     int       `json:"stock"`
+	ImageURL  *string   `json:"image_url"` //NULL許容
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // 商品詳細用
@@ -52,11 +54,18 @@ type ProductsPageData struct {
 	Pagination Pagination        `json:"pagination"`
 }
 
+type HomePageProduct struct {
+	ID       int     `json:"id"`
+	Name     string  `json:"name"`
+	Price    int     `json:"price"`
+	ImageURL *string `json:"imageURL"`
+}
+
 // トップページ全体のレスポンス用
 type HomePageData struct {
-	PickUp     []ProductListItem `json:"pickUp"`
-	NewArrival []ProductListItem `json:"newArrival"`
-	HotItems   []ProductListItem `json:"hotItems"`
+	PickUp     []HomePageProduct `json:"pickUp"`
+	NewArrival []HomePageProduct `json:"newArrival"`
+	HotItems   []HomePageProduct `json:"hotItems"`
 }
 
 func GetProductsHandler(c *gin.Context) {
@@ -131,7 +140,9 @@ func GetProductsHandler(c *gin.Context) {
 							id,
 							name,
 							price,
-							image_url
+							stock,
+							image_url,
+							updated_at
 						FROM products
 						%s
 						%s
@@ -155,7 +166,7 @@ func GetProductsHandler(c *gin.Context) {
 		// image_urlカラムがNULLの場合に対応するため、sql.NullString型の変数imageUrlを用意する
 		var imageUrl sql.NullString
 
-		if err := rows.Scan(&p.ID, &p.Name, &p.Price, &imageUrl); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Price, &p.Stock, &imageUrl, &p.UpdatedAt); err != nil {
 			log.Printf("商品データのスキャンエラー: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
 			return
@@ -253,8 +264,8 @@ func GetProductByIDHandler(c *gin.Context) {
 func GetHomePageProductsHandler(c *gin.Context) {
 	db := database.GetDB()
 
-	// 3つの変数を定義。すべて[]ProductListItem型になっている
-	var pickUp, newArrival, hotItems []ProductListItem
+	// 3つの変数を定義。すべて[]HomePageProduct型になっている
+	var pickUp, newArrival, hotItems []HomePageProduct
 	var pickUpErr, newArrivalErr, hotItemsErr error
 	var wg sync.WaitGroup
 
@@ -280,7 +291,7 @@ func GetHomePageProductsHandler(c *gin.Context) {
 		defer rows.Close()
 
 		for rows.Next() {
-			var p ProductListItem
+			var p HomePageProduct
 			var imageUrl sql.NullString
 			if err := rows.Scan(&p.ID, &p.Name, &p.Price, &imageUrl); err != nil {
 				log.Printf("おすすめ商品スキャンエラー: %v", err)
@@ -315,7 +326,7 @@ func GetHomePageProductsHandler(c *gin.Context) {
 		}
 
 		for rows.Next() {
-			var p ProductListItem
+			var p HomePageProduct
 			var imageUrl sql.NullString
 			if err := rows.Scan(&p.ID, &p.Name, &p.Price, &imageUrl); err != nil {
 				log.Printf("新着商品スキャンエラー: %v", err)
@@ -354,7 +365,7 @@ func GetHomePageProductsHandler(c *gin.Context) {
 		defer rows.Close()
 
 		for rows.Next() {
-			var p ProductListItem
+			var p HomePageProduct
 			var imageUrl sql.NullString
 			if err := rows.Scan(&p.ID, &p.Name, &p.Price, &imageUrl); err != nil {
 				log.Printf("注目商品スキャンエラー: %v", err)
