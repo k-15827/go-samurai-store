@@ -78,6 +78,7 @@ func main() {
 		api.GET("/home", handler.GetHomePageProductsHandler)
 
 		api.POST("/users", handler.RegisterUserHandler)
+		api.POST("/inquiries", handler.CreateInquiryHandler)
 
 		// 共通のURLパス（プレフィックス）や共通のミドルウェア（認証・ログなどの前処理）を
 		// まとめて適用するためのルートのかたまり（RouterGroup）
@@ -105,6 +106,7 @@ func main() {
 			admin.POST("/products", handler.AdminCreateProductHandler)
 			admin.PUT("/products/:id", handler.AdminUpdateProductsHandler)
 			admin.DELETE("/products/:id", handler.AdminDeleteProductHandler)
+			admin.GET("/inquiries", handler.ListInquiriesHandler)
 		}
 	}
 
