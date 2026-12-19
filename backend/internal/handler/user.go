@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"database/sql"
 	"log"
 	"net/http"
 	"regexp"
@@ -33,9 +34,16 @@ type UserMeResponse struct {
 	IsAdmin bool   `json:"isAdmin"`
 }
 
+// 会員編集のリクエスト
 type UserUpdateRequest struct {
 	Name  string `json:"name" binding:"required"`
 	Email string `json:"email" binding:"required,email"`
+}
+
+// パスワード変更のリクエスト
+type PasswordUpdateRequest struct {
+	OldPassword string `json:"oldPassword" binding:"required"`
+	NewPassword string `json:"newPassword" binding:"required"`
 }
 
 func RegisterUserHandler(c *gin.Context) {
@@ -214,4 +222,71 @@ func UpdateUserHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "会員情報を編集しました"})
+}
+
+func UpdatePasswordHandler(c *gin.Context) {
+	userClaims, exists := c.Get("user")
+	if !exists {
+		log.Println("UpdatePasswordHandler: ユーザー情報がコンテキストにありません")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "認証が必要です"})
+		return
+	}
+	claims, ok := userClaims.(*JWTCustomClaims)
+	if !ok {
+		log.Println("UpdatePasswordHandler: ユーザー情報の型アサーションに失敗しました")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+	userID := claims.UserID
+
+	var req PasswordUpdateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf("パスワード変更リクエストのバインドエラー: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "入力内容が正しくありません"})
+		return
+	}
+
+	if len(req.NewPassword) < 8 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "パスワードは8文字以上で入力してください"})
+		return
+	}
+
+	db := database.GetDB()
+	var currentPasswordHash string
+	// ユーザーIDから現在のパスワードを取得
+	err := db.QueryRow("SELECT password FROM users WHERE id = ?", userID).Scan(&currentPasswordHash)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			log.Printf("パスワード変更エラー: ユーザーが見つかりません（UserID=%d）", userID)
+			c.JSON(http.StatusNotFound, gin.H{"error": "ユーザー情報が見つかりません"})
+		} else {
+			log.Printf("現在のパスワード取得エラー（UserID=%d）: %v", userID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		}
+		return
+	}
+
+	// 現在のパスワードが正しいか判定
+	err = bcrypt.CompareHashAndPassword([]byte(currentPasswordHash), []byte(req.OldPassword))
+	if err != nil {
+		log.Printf("パスワード変更失敗（現在のパスワード不一致）: UserID=%d", userID)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "現在のパスワードが正しくありません"})
+		return
+	}
+
+	newPasswordHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		log.Printf("新しいパスワードのハッシュ化エラー（UserID=%d）: %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+	updateQuery := "UPDATE users SET password = ? WHERE id = ?"
+	_, err = db.Exec(updateQuery, string(newPasswordHash), userID)
+	if err != nil {
+		log.Printf("パスワード更新エラー（UserID=%d）: %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "パスワードを変更しました"})
 }
