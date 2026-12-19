@@ -7,8 +7,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/k-15827/go-samurai-store/backend/internal/database"
@@ -38,6 +40,35 @@ type productForOrder struct {
 	Name  string
 	Price int
 	Stock int
+}
+
+// 注文明細の構造体
+type OrderItem struct {
+	ProductName string `json:"productName"`
+	Quantity    int    `json:"quantity"`
+	UnitPrice   int    `json:"unitPrice"`
+}
+
+// 注文情報レスポンスの構造体
+type OrderData struct {
+	ID            int         `json:"id"`
+	TotalPrice    int         `json:"totalPrice"`
+	Status        string      `json:"status"`
+	PaymentStatus string      `json:"paymentStatus"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	Items         []OrderItem `json:"items"`
+}
+
+// 注文と注文明細の結合レコードの構造体
+type orderJoinRecord struct {
+	ID            int
+	TotalPrice    int
+	Status        string
+	PaymentStatus string
+	CreatedAt     time.Time
+	ProductName   string
+	Quantity      int
+	UnitPrice     int
 }
 
 // 注文ステータス（ordersテーブルに対応）
@@ -484,4 +515,102 @@ func StripeWebhookHandler(c *gin.Context) {
 	}
 
 	c.Status(http.StatusOK)
+}
+
+func GetOrdersHandler(c *gin.Context) {
+	// HTTPリクエストのコンテキストからユーザー情報を取得する
+	userClaims, exists := c.Get("user")
+
+	if !exists {
+		log.Println("GetOrdersHandler: ユーザー情報がコンテキストにありません")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "認証が必要です"})
+		return
+	}
+	claims, ok := userClaims.(*JWTCustomClaims)
+	if !ok {
+		log.Println("GetOrdersHandler: ユーザー情報の型アサーションに失敗しました")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+	userID := claims.UserID
+
+	db := database.GetDB()
+	query := `
+		SELECT
+			o.id, o.total_price, o.status, o.payment_status, o.created_at,
+			oi.product_name, oi.quantity, oi.unit_price
+		FROM orders AS o
+		JOIN order_items AS oi ON o.id = oi.order_id
+		WHERE o.user_id = ?
+		ORDER BY o.created_at DESC, oi.id ASC
+	`
+	rows, err := db.Query(query, userID)
+	if err != nil {
+		log.Printf("注文履歴取得エラー (UserID=%d): %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+	defer rows.Close()
+
+	// 注文情報を格納するMAP
+	ordersMap := make(map[int]*OrderData)
+	// スキャン結果を一時的に格納する変数
+	// SQLで結合を行うと、「注文ID」が同じ行が「商品明細の数」だけ重複する
+	// → データを階層構造（注文 ＞ 明細リスト）に整理
+	var record orderJoinRecord
+
+	for rows.Next() {
+		err := rows.Scan(
+			&record.ID, &record.TotalPrice, &record.Status, &record.PaymentStatus, &record.CreatedAt,
+			&record.ProductName, &record.Quantity, &record.UnitPrice,
+		)
+
+		if err != nil {
+			log.Printf("注文履歴スキャンエラー（UserID=%d）: %v", userID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+			return
+		}
+
+		// 注文情報マップを使って注文IDをキーにしてデータを集める
+		orderData, exists := ordersMap[record.ID]
+		if !exists {
+			// マップにまだ注文IDがなければ新しくポインタを作成して追加
+			orderData = &OrderData{
+				ID:            record.ID,
+				TotalPrice:    record.TotalPrice,
+				Status:        record.Status,
+				PaymentStatus: record.PaymentStatus,
+				CreatedAt:     record.CreatedAt,
+				Items:         []OrderItem{}, // 空のスライスで初期化
+			}
+			ordersMap[record.ID] = orderData
+		}
+		item := OrderItem{
+			ProductName: record.ProductName,
+			Quantity:    record.Quantity,
+			UnitPrice:   record.UnitPrice,
+		}
+		orderData.Items = append(orderData.Items, item)
+	}
+	if err = rows.Err(); err != nil {
+		log.Printf("注文履歴行エラー (UserID=%d): %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+
+	// 最終的なレスポンス用スライスを作成
+	orders := make([]OrderData, 0, len(ordersMap))
+	for _, order := range ordersMap {
+		orders = append(orders, *order) // ポインタの中身を追加
+	}
+
+	// 作成日時が新しい順にソート
+	// sort.Slice の無名関数は「i を j より前に並べるべきなら true」
+	// 比較するiとjはsort.Slice が内部で決めている
+	// Goでスライスを任意の条件で並べ替えるときは、ほぼ毎回この形
+	sort.Slice(orders, func(i, j int) bool {
+		return orders[i].CreatedAt.After(orders[j].CreatedAt)
+	})
+
+	c.JSON(http.StatusOK, gin.H{"orders": orders})
 }
