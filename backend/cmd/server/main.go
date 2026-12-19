@@ -76,6 +76,7 @@ func main() {
 		api.GET("/products", handler.GetProductsHandler)
 		api.GET("/products/:id", handler.GetProductByIDHandler)
 		api.GET("/home", handler.GetHomePageProductsHandler)
+		api.GET("/products/:id/reviews", handler.GetReviewsHandler)
 
 		api.POST("/users", handler.RegisterUserHandler)
 		api.POST("/inquiries", handler.CreateInquiryHandler)
@@ -100,6 +101,8 @@ func main() {
 
 			authorized.POST("/orders/checkout", handler.CreateCheckoutSessionHandler)
 			authorized.GET("/orders", handler.GetOrdersHandler)
+
+			authorized.POST("/products/:id/reviews", handler.CreateReviewHandler)
 		}
 
 		// 管理者権限が必要なルートグループ
