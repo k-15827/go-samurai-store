@@ -79,6 +79,7 @@ func main() {
 
 		api.POST("/users", handler.RegisterUserHandler)
 		api.POST("/inquiries", handler.CreateInquiryHandler)
+		api.POST("/orders/webhook", handler.StripeWebhookHandler)
 
 		// 共通のURLパス（プレフィックス）や共通のミドルウェア（認証・ログなどの前処理）を
 		// まとめて適用するためのルートのかたまり（RouterGroup）
@@ -94,6 +95,9 @@ func main() {
 		authorized.Use(middleware.AuthMiddleware())
 		{
 			authorized.GET("/users/me", handler.GetUserMeHandler)
+			authorized.PUT("/users", handler.UpdateUserHandler)
+
+			authorized.POST("/orders/checkout", handler.CreateCheckoutSessionHandler)
 		}
 
 		// 管理者権限が必要なルートグループ
