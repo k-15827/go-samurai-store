@@ -96,6 +96,7 @@ func main() {
 		{
 			authorized.GET("/users/me", handler.GetUserMeHandler)
 			authorized.PUT("/users", handler.UpdateUserHandler)
+			authorized.PUT("/users/password", handler.UpdatePasswordHandler)
 
 			authorized.POST("/orders/checkout", handler.CreateCheckoutSessionHandler)
 		}
