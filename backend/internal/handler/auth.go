@@ -37,7 +37,7 @@ type JWTCustomClaims struct {
 }
 
 // 秘密鍵を環境変数から取得
-var jwtSecret = []byte(os.Getenv("JWT_SECRET"))
+var JWTSecret = []byte(os.Getenv("JWT_SECRET"))
 
 // ブラウザのクッキーに保存する際のクッキー名
 const AuthTokenCookieName = "authToken"
@@ -52,7 +52,7 @@ func VerifyToken(tokenString string) (*JWTCustomClaims, error) {
 		}
 
 		// ParseWithClaimsに署名検証のために秘密鍵を返す
-		return jwtSecret, nil
+		return JWTSecret, nil
 	})
 
 	if err != nil {
@@ -121,7 +121,7 @@ func LoginHandler(c *gin.Context) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 
 	// JWTトークンに署名する
-	tokenString, err := token.SignedString(jwtSecret)
+	tokenString, err := token.SignedString(JWTSecret)
 	if err != nil {
 		log.Printf("JWT署名エラー: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
