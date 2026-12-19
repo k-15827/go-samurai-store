@@ -4,8 +4,10 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/k-15827/go-samurai-store/backend/internal/database"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -29,6 +31,11 @@ type UserMeResponse struct {
 	Name    string `json:"name"`
 	Email   string `json:"email"`
 	IsAdmin bool   `json:"isAdmin"`
+}
+
+type UserUpdateRequest struct {
+	Name  string `json:"name" binding:"required"`
+	Email string `json:"email" binding:"required,email"`
 }
 
 func RegisterUserHandler(c *gin.Context) {
@@ -117,4 +124,94 @@ func GetUserMeHandler(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, responce)
+}
+
+func UpdateUserHandler(c *gin.Context) {
+	// JWTトークン（Cookie）から認証済みユーザーを特定する処理
+	userClaims, exists := c.Get("user")
+	if !exists {
+		log.Println("UpdateUserHandler: ユーザー情報がコンテキストにありません")
+		c.JSON(http.StatusBadRequest, gin.H{"error": "認証が必要です"})
+		return
+	}
+
+	// 型アサーションを使って、インターフェース型（any / interface{}）として入っている値を
+	// 具体的なポインタ型 *JWTCustomClaims に取り出す
+	claims, ok := userClaims.(*JWTCustomClaims)
+	if !ok {
+		log.Println("UpdateUserHandler: ユーザー情報の型アサーションに失敗しました")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+	userID := claims.UserID
+
+	var req UserUpdateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		log.Printf("会員編集リクエストのバインドエラー: %v", err)
+		c.JSON(http.StatusBadRequest, gin.H{"error": "入力内容が正しくありません"})
+		return
+	}
+
+	emailPattern := regexp.MustCompile(`^[a-zA-Z0-9.]+@[a-zA-Z0-9.]+$`)
+	if !emailPattern.MatchString(req.Email) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "正しいメールアドレスの形式で入力してください"})
+		return
+	}
+
+	db := database.GetDB()
+	var count int
+	err := db.QueryRow("SELECT COUNT(*) FROM users WHERE email = ? AND id != ?", req.Email, userID).Scan(&count)
+	if err != nil {
+		log.Printf("メールアドレス重複チェックエラー (更新時): %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+	if count > 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "このメールアドレスは既に登録されています"})
+		return
+	}
+
+	updateQuery := "UPDATE users SET name = ?, email = ? WHERE id = ?"
+	_, err = db.Exec(updateQuery, req.Name, req.Email, userID)
+	if err != nil {
+		log.Printf("会員情報更新エラー (UserID=%d): %v", userID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "サーバーエラーが発生しました"})
+		return
+	}
+
+	// データベースを更新してもトークンの中身は自動的に変わらないため、
+	// JWTトークンがそのままでは「画面上の表示は古い名前のまま」という不整合が起きる
+	expirationTime := time.Now().Add(1 * time.Hour)
+	newClaims := &JWTCustomClaims{
+		UserID:  userID,
+		Name:    req.Name,
+		Email:   req.Email,
+		IsAdmin: claims.IsAdmin,
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(expirationTime),
+			IssuedAt:  jwt.NewNumericDate(time.Now()), // 発行日を更新する
+		},
+	}
+	newToken := jwt.NewWithClaims(jwt.SigningMethodHS256, newClaims)
+
+	// JTWトークンに署名
+	newTokenString, err := newToken.SignedString(JWTSecret)
+	if err != nil {
+		// DB更新は成功しているため、エラーログだけ出して後続処理は続ける
+		log.Printf("JWT署名エラー（更新時）: %v", err)
+	}
+
+	if newTokenString != "" {
+		c.SetCookie(
+			AuthTokenCookieName, // クッキー名（auth.goファイルで定義した定数）
+			newTokenString,      // 新しいJWTトークンの文字列
+			3600,                // 有効期限 (秒)
+			"/",                 // パス
+			"",                  // ドメイン
+			false,               // 暗号化通信（HTTPS）のみを許可するかどうか（本番環境ではtrue）
+			true,                // JavaScriptからのアクセスを禁止するHttpOnly属性を付与するかどうか
+		)
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "会員情報を編集しました"})
 }
