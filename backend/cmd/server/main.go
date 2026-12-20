@@ -18,9 +18,14 @@ import (
 
 	"github.com/k-15827/go-samurai-store/backend/internal/database"
 	"github.com/k-15827/go-samurai-store/backend/internal/handler"
+	"github.com/k-15827/go-samurai-store/backend/internal/middleware"
 )
 
 func main() {
+	if os.Getenv("JWT_SECRET") == "" {
+		log.Fatal("エラー: 環境変数JWT_SECRETが設定されていません")
+	}
+
 	runMigration()
 
 	// db接続初期化
@@ -67,7 +72,55 @@ func main() {
 			})
 		})
 
+		// product.goはhandlerパッケージだから、handler.GetProductsHandler()となる
 		api.GET("/products", handler.GetProductsHandler)
+		api.GET("/products/:id", handler.GetProductByIDHandler)
+		api.GET("/home", handler.GetHomePageProductsHandler)
+		api.GET("/products/:id/reviews", handler.GetReviewsHandler)
+
+		api.POST("/users", handler.RegisterUserHandler)
+		api.POST("/inquiries", handler.CreateInquiryHandler)
+		api.POST("/orders/webhook", handler.StripeWebhookHandler)
+
+		// 共通のURLパス（プレフィックス）や共通のミドルウェア（認証・ログなどの前処理）を
+		// まとめて適用するためのルートのかたまり（RouterGroup）
+		auth := api.Group("/auth")
+		{
+			auth.POST("/login", handler.LoginHandler)
+			auth.POST("logout", handler.LogoutHandler)
+		}
+
+		// 認証が必要なルートグループ
+		// これらのルートは、先にミドルウェア関数AuthMiddlewareが実行される
+		authorized := api.Group("/")
+		authorized.Use(middleware.AuthMiddleware())
+		{
+			authorized.GET("/users/me", handler.GetUserMeHandler)
+			authorized.PUT("/users", handler.UpdateUserHandler)
+			authorized.PUT("/users/password", handler.UpdatePasswordHandler)
+
+			authorized.POST("/orders/checkout", handler.CreateCheckoutSessionHandler)
+			authorized.GET("/orders", handler.GetOrdersHandler)
+
+			authorized.POST("/products/:id/reviews", handler.CreateReviewHandler)
+			authorized.GET("/favorites", handler.ListFavoritesHandler)
+			authorized.GET("/favorites/:productId", handler.ListFavoritesHandler)
+			authorized.POST("/favorites", handler.AddFavoriteHandler)
+			authorized.DELETE("/favorites/:productId", handler.RemoveFavoriteHandler)
+		}
+
+		// 管理者権限が必要なルートグループ
+		// これらのルートは、先にミドルウェア関数AuthMiddlewareとAdminAuthMiddlewareが実行される
+		admin := api.Group("/")
+		admin.Use(middleware.AuthMiddleware())
+		admin.Use(middleware.AdminAuthMiddleware())
+		{
+			// 管理者権限が必要なルートを追加
+			admin.POST("/products", handler.AdminCreateProductHandler)
+			admin.PUT("/products/:id", handler.AdminUpdateProductsHandler)
+			admin.DELETE("/products/:id", handler.AdminDeleteProductHandler)
+			admin.GET("/inquiries", handler.ListInquiriesHandler)
+		}
 	}
 
 	log.Println("Ginサーバーをポート8080で起動します")
@@ -77,7 +130,7 @@ func main() {
 func runMigration() {
 	dsn := os.Getenv("DB_DSN")
 	if dsn == "" {
-		log.Fatal("エラー: 環境変数DB_DNSが設定されていません")
+		log.Fatal("エラー: 環境変数DB_DSNが設定されていません")
 	}
 
 	log.Println("マイグレーションを開始します...")

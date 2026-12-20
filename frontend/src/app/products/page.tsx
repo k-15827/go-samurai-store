@@ -36,6 +36,8 @@ export default async function ProductsPage({
   const keyword = typeof sp?.keyword === 'string' ? sp.keyword : '';
 
   // クエリパラメータを1つの文字列にまとめる
+  // 「プロパティ省略記法（Shorthand Property Names）」という機能を使っているだけで、
+  // 中身としてはちゃんと sort: sort、keyword: keyword という「キーと値」のオブジェクト
   const query = new URLSearchParams({
     page: String(page),
     perPage: String(perPage),

@@ -14,9 +14,10 @@ import (
 var db *sql.DB
 
 func InitDB() {
-	dsn := os.Getenv("DB_DNS")
+	// DB_DSN: 「誰が、どのパスワードで、どこの、どのデータベース」に接続するか
+	dsn := os.Getenv("DB_DSN")
 	if dsn == "" {
-		log.Fatal("エラー: 環境DB_DNSが設定されていません")
+		log.Fatal("エラー: 環境DB_DSNが設定されていません")
 	}
 
 	// 「どのドライバー（翻訳機）を使うか」を選ぶため
