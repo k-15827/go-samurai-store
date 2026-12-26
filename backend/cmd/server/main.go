@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -36,11 +37,16 @@ func main() {
 	// アクセスログの出力など便利な機能があらかじめセットされた状態で作成
 	router := gin.Default()
 
+	frontendOrigin := os.Getenv("FRONTEND_BASE_URL")
+	if frontendOrigin == "" {
+		frontendOrigin = "http://localhost:3000"
+	}
+
 	// CORSの設定
 	// ここに設定した処理は、APIへのすべてのリクエストに対して共通で実行
 	router.Use(cors.New(cors.Config{
 		// 許可するオリジン（フロントエンドが動いている場所）
-		AllowOrigins: []string{"http://localhost:3000"},
+		AllowOrigins: []string{frontendOrigin},
 
 		// 許可するHTTPメソッド
 		// OPTIONS：ブラウザは、データを送信するPOSTなどの操作を行う際、
@@ -123,14 +129,34 @@ func main() {
 		}
 	}
 
-	log.Println("Ginサーバーをポート8080で起動します")
-	router.Run(":8080")
+	// コンテナがリッスン（接続待機）すべきポート番号が
+	// 環境変数PORTとして自動的に渡される
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	log.Printf("Ginサーバーをポート%sで起動します", port)
+	router.Run(":" + port)
 }
 
 func runMigration() {
-	dsn := os.Getenv("DB_DSN")
-	if dsn == "" {
-		log.Fatal("エラー: 環境変数DB_DSNが設定されていません")
+	dbUser := os.Getenv("DB_USER")
+	dbPass := os.Getenv("DB_PASSWORD")
+	dbName := os.Getenv("DB_NAME")
+	dbSocketPath := os.Getenv("DB_SOCKET_PATH")
+
+	// Data Source Name：データソース名
+	// DBに接続するために必要な情報を1本の文字列にまとめたもの
+	var dsn string
+	if dbSocketPath != "" {
+		dsn = fmt.Sprintf("%s:%s@unix(%s)/%s?charset=utf8mb4&parseTime=true&loc=Local&multiStatements=true", dbUser, dbPass, dbSocketPath, dbName)
+	} else {
+		// 開発環境では.envファイルから
+		dsn := os.Getenv("DB_DSN")
+		if dsn == "" {
+			log.Fatal("エラー：環境変数DB_DSNかDB_SOCKET_PATHのいずれかを設定してください")
+		}
 	}
 
 	log.Println("マイグレーションを開始します...")
