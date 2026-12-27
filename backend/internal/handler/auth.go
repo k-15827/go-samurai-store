@@ -39,6 +39,12 @@ type JWTCustomClaims struct {
 // 秘密鍵を環境変数から取得
 var JWTSecret = []byte(os.Getenv("JWT_SECRET"))
 
+var Domain = os.Getenv("COOKIE_DOMAIN")
+
+// 環境変数APP_ENVがproduction（本番環境）のとき
+// 開発環境ではHTTP, 本番環境ではHTTPS
+var IsSecure = os.Getenv("APP_ENV") == "production"
+
 // ブラウザのクッキーに保存する際のクッキー名
 const AuthTokenCookieName = "authToken"
 
@@ -133,8 +139,8 @@ func LoginHandler(c *gin.Context) {
 		tokenString,         // JWTトークンの文字列
 		3600,                // 有効期限（秒）
 		"/",                 // パス
-		"",                  // ドメイン
-		false,               // 暗号化通信(HTTPS)のみを許可するか
+		Domain,              // ドメイン
+		IsSecure,            // 暗号化通信(HTTPS)のみを許可するか
 		true,                // JavaScriptからのアクセスを禁止するHttpOnly属性を付与するか(HttpOnly属性)
 	)
 
@@ -149,8 +155,8 @@ func LogoutHandler(c *gin.Context) {
 		"", // クッキー名は空文字列
 		-1, // 有効期限を過去に設定
 		"/",
-		"",
-		false,
+		Domain,
+		IsSecure,
 		true,
 	)
 

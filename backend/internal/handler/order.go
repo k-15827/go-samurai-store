@@ -310,7 +310,10 @@ func CreateCheckoutSessionHandler(c *gin.Context) {
 
 	// フロントエンドのベースURL(リダイレクト先構築用)
 	// 本番環境では、.envなどから取得する
-	frontendBaseURL := "http://localhost:3000"
+	frontendBaseURL := os.Getenv("FRONTEND_BASE_URL")
+	if frontendBaseURL == "" {
+		frontendBaseURL = "http://localhost:3000"
+	}
 
 	params := &stripe.CheckoutSessionParams{
 		LineItems:     lineItems,

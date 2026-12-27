@@ -2,6 +2,7 @@ package database
 
 import (
 	"database/sql"
+	"fmt"
 	"log"
 	"os"
 
@@ -15,9 +16,23 @@ var db *sql.DB
 
 func InitDB() {
 	// DB_DSN: 「誰が、どのパスワードで、どこの、どのデータベース」に接続するか
-	dsn := os.Getenv("DB_DSN")
-	if dsn == "" {
-		log.Fatal("エラー: 環境DB_DSNが設定されていません")
+	dbUser := os.Getenv("DB_USER")
+	dbPass := os.Getenv("DB_PASSWORD")
+	dbName := os.Getenv("DB_NAME")
+	dbSocketPath := os.Getenv("DB_SOCKET_PATH")
+
+	var dsn string
+	if dbSocketPath != "" {
+		// multiStatements=true
+		// 複数のSQL文を一度に実行することを許可する
+		dsn = fmt.Sprintf("%s:%s@unix(%s)/%s?charset=utf8mb4&parseTime=true&loc=Local",
+			dbUser, dbPass, dbSocketPath, dbName)
+	} else {
+		// 開発環境では.envファイルから環境変数DB_DSNを直接読み込む
+		dsn = os.Getenv("DB_DSN")
+		if dsn == "" {
+			log.Fatal("エラー: 環境変数DB_DSN（開発環境）またはDB_SOCKET_PATH（本番環境）が設定されていません")
+		}
 	}
 
 	// 「どのドライバー（翻訳機）を使うか」を選ぶため
