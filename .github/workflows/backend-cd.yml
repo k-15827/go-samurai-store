@@ -50,7 +50,7 @@ jobs:
         context: ./backend
         file: ./backend/Dockerfile
         push: true # ビルド後にプッシュ
-        tags: ${{ env.REPO_NAME }}/backend:${{ github.sha }} # タグにGitHubのコミットハッシュを使用する
+        tags: ${{ env.REPO_NAME }}/backend:latest # タグにGitHubのコミットハッシュを使用する
 
     - name: Deploy to Cloud Run
       id: deploy
