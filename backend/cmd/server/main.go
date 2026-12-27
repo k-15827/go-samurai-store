@@ -150,12 +150,13 @@ func runMigration() {
 	// DBに接続するために必要な情報を1本の文字列にまとめたもの
 	var dsn string
 	if dbSocketPath != "" {
-		dsn = fmt.Sprintf("%s:%s@unix(%s)/%s?charset=utf8mb4&parseTime=true&loc=Local&multiStatements=true", dbUser, dbPass, dbSocketPath, dbName)
+		dsn = fmt.Sprintf("%s:%s@unix(%s)/%s?charset=utf8mb4&parseTime=true&loc=Local&multiStatements=true",
+			dbUser, dbPass, dbSocketPath, dbName)
 	} else {
-		// 開発環境では.envファイルから
-		dsn := os.Getenv("DB_DSN")
+		// 開発環境では.envファイルから環境変数DB_DSNを直接読み込む
+		dsn = os.Getenv("DB_DSN")
 		if dsn == "" {
-			log.Fatal("エラー：環境変数DB_DSNかDB_SOCKET_PATHのいずれかを設定してください")
+			log.Fatal("エラー: 環境変数DB_DSN（開発環境）かDB_SOCKET_PATH（本番環境）のいずれかを設定してください")
 		}
 	}
 
