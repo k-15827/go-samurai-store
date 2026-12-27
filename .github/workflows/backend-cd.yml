@@ -42,13 +42,6 @@ jobs:
 
     - name: Configure Docker
       run: gcloud auth configure-docker ${{ env.GAR_LOCATION }}-docker.pkg.dev --quiet
-    
-    - name: Debug REPO_NAME length
-      shell: bash
-      run: |
-        echo "len=${#REPO_NAME}"
-      env:
-        REPO_NAME: ${{ secrets.ARTIFACT_REGISTRY_REPO }}
 
     - name: Build Docker image
       # Dockerイメージをビルドし、Artifact Registryのリポジトリにプッシュ
