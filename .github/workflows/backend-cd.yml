@@ -58,7 +58,7 @@ jobs:
       with:
         service: ${{ env.SERVICE_NAME }}
         region: ${{ env.REGION }}
-        image: ${{ env.REPO_NAME }}/backend:${{ github.sha }} # プッシュしたイメージを指定する
+        image: asia-northeast1-docker.pkg.dev/go-samurai-store-518309/go-samurai-store-repo/backend:latest # プッシュしたイメージを指定する
         # 環境変数
         # ここでAPP_ENV=production を渡してコード内の分岐が本番環境モードになる
         env_vars: |
