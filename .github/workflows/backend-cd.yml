@@ -10,12 +10,12 @@ on:
 
 # ワークフローレベルでの環境変数（GitHubのRepository secretsから読み込む）
 env:
- PROJECT_ID: ${{ secrets.GOOGLE_CLOUD_PROJECT_ID }} # Google CloudのプロジェクトID
- GAR_LOCATION: ${{ secrets.CLOUD_RUN_REGION }} # Artifact Registryのリージョン
- SERVICE_NAME: ${{ secrets.CLOUD_RUN_BACKEND_SERVICE }} # Cloud Runのサービス名
- REGION: ${{ secrets.CLOUD_RUN_REGION }} # Cloud Runのリージョン
- REPO_NAME: ${{ secrets.ARTIFACT_REGISTRY_REPO }} # Artifact Registryのフルパス
- SQL_CONNECTION_NAME: ${{ secrets.CLOUD_SQL_CONNECTION_NAME }} # Cloud SQLの接続名
+  PROJECT_ID: ${{ secrets.GOOGLE_CLOUD_PROJECT_ID }} # Google CloudのプロジェクトID
+  GAR_LOCATION: ${{ secrets.CLOUD_RUN_REGION }} # Artifact Registryのリージョン
+  SERVICE_NAME: ${{ secrets.CLOUD_RUN_BACKEND_SERVICE }} # Cloud Runのサービス名
+  REGION: ${{ secrets.CLOUD_RUN_REGION }} # Cloud Runのリージョン
+  REPO_NAME: ${{ secrets.ARTIFACT_REGISTRY_REPO }} # Artifact Registryのフルパス
+  SQL_CONNECTION_NAME: ${{ secrets.CLOUD_SQL_CONNECTION_NAME }} # Cloud SQLの接続名
 
 jobs:
   build-push-deploy:
